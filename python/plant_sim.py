@@ -121,6 +121,7 @@ async def main() -> None:
     add_connection_args(parser)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("asyncua").setLevel(logging.WARNING)   # hide per-cycle library chatter
 
     plc = PlcTags(args.url, args.user, args.password)
     await plc.connect()
