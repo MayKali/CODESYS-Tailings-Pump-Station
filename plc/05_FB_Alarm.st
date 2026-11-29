@@ -16,7 +16,7 @@ VAR_OUTPUT
     xNewAlarm   : BOOL;             // one-scan pulse on activation
 END_VAR
 VAR
-    tonDelay    : TON;
+    tonAlarm    : TON;
     rtAck       : R_TRIG;
     xActivePrev : BOOL;
 END_VAR
@@ -24,8 +24,8 @@ END_VAR
 // ----------------------- IMPLEMENTATION (bottom pane) ---------------------
 // ISA-18.2 style alarm: on-delay, latched unacknowledged state.
 // An alarm that returns to normal stays "unacked" until the operator acks it.
-tonDelay(IN := xCondition AND NOT xInhibit, PT := tOnDelay);
-xActive := tonDelay.Q;
+tonAlarm(IN := xCondition AND NOT xInhibit, PT := tOnDelay);
+xActive := tonAlarm.Q;
 
 xNewAlarm := xActive AND NOT xActivePrev;
 IF xNewAlarm THEN
