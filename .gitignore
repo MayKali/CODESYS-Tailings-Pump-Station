@@ -1,0 +1,5 @@
+__pycache__/
+data/
+*.project.bak
+*.~u
+*.opt
