@@ -1,6 +1,5 @@
 # Setup steps: TK-101 tailings pump station
 
-Do these in order. If anything fails, paste me the **full message**. In CODESYS, that's the Messages window: right-click → Copy.
 
 ## Phase 1: PLC code (about 45 min)
 
