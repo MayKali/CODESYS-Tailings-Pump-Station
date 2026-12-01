@@ -125,10 +125,28 @@ class FatRunner:
         return ok
 
     def snap(self, test_id):
-        if self.grab:
-            path = OUT / f"{test_id}_hmi.png"
-            self.grab.grab().save(path)
-            self.shots[test_id] = path.name
+        """Capture the HMI window only (falls back to the full screen)."""
+        if not self.grab:
+            return
+        path = OUT / f"{test_id}_hmi.png"
+        bbox = None
+        try:
+            import ctypes  # noqa: PLC0415
+            from ctypes import wintypes  # noqa: PLC0415
+            user32 = ctypes.windll.user32
+            user32.SetProcessDPIAware()
+            hwnd = user32.FindWindowW(None, "TK-101 Tailings Sump Pump Station")
+            if hwnd:
+                user32.ShowWindow(hwnd, 9)            # restore if minimised
+                user32.SetForegroundWindow(hwnd)
+                time.sleep(0.4)
+                r = wintypes.RECT()
+                user32.GetWindowRect(hwnd, ctypes.byref(r))
+                bbox = (r.left, r.top, r.right, r.bottom)
+        except Exception:  # noqa: BLE001 - not Windows or no access: full screen
+            bbox = None
+        self.grab.grab(bbox=bbox).save(path)
+        self.shots[test_id] = path.name
 
     # ---------------- plant I/O ----------------
     async def state(self) -> S:
@@ -308,6 +326,15 @@ class FatRunner:
         await self.cmd("Reset")
         s, _ = await self.wait_until(lambda s: not s.xv_closed, 5, "XV-100 open")
         self.check("RESET reopens XV-100 when level below LAH", True)
+        # Recovery: with the level still well above SP the controller must keep pumping hard
+        # (FAT finding F3: an unbounded integral preload drove the pumps to minimum speed here)
+        data = await self.sample(15)
+        high = [x for x in data if x.level > x.sp + 0.5]
+        low_out = min((x.pid for x in high), default=100.0)
+        self.check("LIC-101 output ≥ 90 % while level > SP + 0.5 m after reset", low_out >= 90.0,
+                   f"min output {low_out:.1f} % over {len(high)} samples", "≥ 90 %")
+        self.check("Level falling towards SP after reset", data[-1].level < data[0].level,
+                   f"{data[0].level:.2f} -> {data[-1].level:.2f} m")
 
     async def t8(self):
         s0 = await self.state()

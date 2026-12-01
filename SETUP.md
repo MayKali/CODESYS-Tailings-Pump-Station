@@ -1,62 +1,38 @@
-# Setup steps: TK-101 tailings pump station
+# Setup
 
+Tested on Windows 11 with CODESYS V3.5 SP22 and Python 3.12-3.15.
 
-## Phase 1: PLC code (about 45 min)
+## 1. Install
+* **CODESYS V3.5 SP22.** It includes CODESYS Control Win V3, the soft PLC. Without a licence the runtime stops after about 2 hours; restart it from the tray icon.
+* **Python 3.10 or later**, then:
+  ```
+  pip install -r python/requirements.txt
+  ```
 
-In the CODESYS project tree, right-click **Application**, choose **Add Object**, and create these objects in this order:
+## 2. Build the PLC project
+1. In CODESYS, create a new **Standard project**: device **CODESYS Control Win V3 x64**, PLC_PRG in **Structured Text**. Alternatively, open `plc/Tailings Pump Station.project`.
+2. **Tools → Scripting → Execute Script File** → `tools/create_codesys_objects.py`. This creates or updates every GVL and POU from `plc/*.st`, sets PLC_PRG to call `PRG_Main()`, sets MainTask to 100 ms, and builds the project. It should report 0 errors.
+3. Add the OPC UA symbols: right-click **Application → Add Object → Symbol Configuration**, tick **Support OPC UA features**, click **Build**, then tick `GVL_IO`, `GVL_HMI` and `GVL_PAR` with read/write access.
 
-| # | File | Object type | Name |
-|---|------|-------------|------|
-| 1 | `plc/01_GVL_IO.st` | Global Variable List | `GVL_IO` |
-| 2 | `plc/02_GVL_HMI.st` | Global Variable List | `GVL_HMI` |
-| 3 | `plc/03_GVL_PAR.st` | Global Variable List | `GVL_PAR` |
-| 4 | `plc/04_FB_LimitHyst.st` | POU → Function Block, ST | `FB_LimitHyst` |
-| 5 | `plc/05_FB_Alarm.st` | POU → Function Block, ST | `FB_Alarm` |
-| 6 | `plc/06_FB_PI.st` | POU → Function Block, ST | `FB_PI` |
-| 7 | `plc/07_FB_Pump.st` | POU → Function Block, ST | `FB_Pump` |
-| 8 | `plc/08_PRG_Sim.st` | POU → Program, ST | `PRG_Sim` |
-| 9 | `plc/09_PRG_Main.st` | POU → Program, ST | `PRG_Main` |
-| 10 | `plc/10_PLC_PRG.st` | existing `PLC_PRG` | type `PRG_Main();` in the bottom pane |
+## 3. Run the soft PLC
+1. Tray icon **CODESYS Control Win V3 x64 → Start PLC**.
+2. **Device → Scan Network**, select your PC. **Online → Login** (create a device user if asked), download, then **F5**. The status bar must show **RUN**.
+3. Allow anonymous OPC UA access for this local demo: **Device → Communication Settings → Device ▾ → Change Runtime Security Policy → Allow anonymous login**. Then restart the PLC and press F5 again.
+   *For anything beyond a local demo, use user authentication with a server certificate instead.*
 
-**How to paste:**
-- **GVLs:** delete the template text and paste everything below the comment header, from `{attribute...}` down to `END_VAR`.
-- **POUs (function blocks and programs):** each editor has two panes.
-  - **Top pane (declaration):** paste the DECLARATION part, from `FUNCTION_BLOCK ...` or `PROGRAM ...` down to the last `END_VAR`.
-  - **Bottom pane (implementation):** paste everything under `IMPLEMENTATION`.
-
-**Then:**
-1. Check that **MainTask** is set to cyclic, **t#100ms**, and that it calls `PLC_PRG`.
-2. Choose **Build → Build** (F11). It should report **0 errors**. Send me any errors you get.
-
-## Phase 1b: run it with the plant model inside the PLC
-
-1. Make sure the soft PLC is running: tray icon → **Start PLC**.
-2. Double-click **Device** → **Scan Network** → select your PC → **OK**.
-3. Choose **Online → Login** (Alt+F8). If CODESYS asks you to create a device user, do it and **write the username and password down**, because the Python scripts will need them.
-4. When asked to download, say **Yes**. Then **Debug → Start** (F5).
-5. Open **PRG_Main** while online. Within about 30 s you should see:
-   - `rLevel` moving between 1.8 and 2.0 m
-   - `fbP101A.iState = 2` (running)
-   - `fbLIC101.rOut` around 60–75 %
-
-## Phase 2: OPC UA and the Python plant model
-
-1. Choose **Online → Logout**.
-2. Right-click **Application** → **Add Object** → **Symbol Configuration**. Tick **Support OPC UA features** → **Add**.
-3. In the Symbol Configuration editor, click **Build**. Then tick **GVL_IO**, **GVL_HMI** and **GVL_PAR**, and set access to **Read/Write**.
-4. Log in again, download, and press **Start**.
-5. In a terminal, `cd` into the `python` folder and run:
-   ```
-   pip install -r requirements.txt
-   python plant_sim.py
-   ```
-   If you created a device user, add `--user <name> --password <pw>`.
-6. **Expected result:** `Connected, NN tags found`, and in CODESYS `GVL_HMI.xInternalSim` changes to FALSE.
-
-## Phase 3: HMI
-
-Open a second terminal and run:
+## 4. Run the system (Windows Terminal, three panes)
 ```
-python hmi.py
+cd python
+python plant_sim.py              # pane 1: takes over from PRG_Sim, logs data/history_*.csv
+python hmi.py                    # pane 2: operator HMI
+python run_fat.py --screenshots  # pane 3: automated FAT, writes docs/fat/
 ```
-Add `--user/--password` here too if you needed them for the plant model.
+Options: `--tests T3,T7` runs selected tests only; `--url`, `--user` and `--password` set the OPC UA connection.
+
+## Troubleshooting
+| Symptom | Fix |
+|---|---|
+| HMI shows pumps stopped, LIC-101 OUT 0 %, no alarms | The PLC is in STOP after a download: press F5 |
+| `BadIdentityTokenInvalid` | Allow anonymous login (step 3.3), or pass `--user/--password` with a certified endpoint |
+| `Could not find GVL_IO / GVL_HMI` | Symbol Configuration missing or not downloaded; `python/browse_tree.py` lists what the server exposes |
+| Values freeze after about 2 h | Demo runtime expired: Start PLC, Login, F5 |

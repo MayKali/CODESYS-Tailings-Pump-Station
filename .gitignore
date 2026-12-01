@@ -1,5 +1,5 @@
 __pycache__/
-data/
 *.project.bak
 *.~u
 *.opt
+# data/ is committed: FAT historian and event logs are test evidence

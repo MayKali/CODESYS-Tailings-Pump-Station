@@ -37,9 +37,13 @@ END_IF
 rP := rKp * rError;
 
 IF NOT xEnable THEN
-    // Preload the integral so the output equals the track value when enabled
-    rIntegral := LIMIT(rOutMin, rTrackValue, rOutMax) - rP;
-    rOut := LIMIT(rOutMin, rTrackValue, rOutMax);
+    // Preload the integral so the output equals the track value when enabled.
+    // Clamped to the output range: with a large error the transfer is then not bumpless,
+    // but the controller acts on the real error instead of carrying a huge negative integral
+    // (FAT finding F3: unclamped preload of about -115 % drove the pumps to minimum speed
+    //  while the level was 0.85 m above setpoint after a high-high event).
+    rIntegral := LIMIT(rOutMin, LIMIT(rOutMin, rTrackValue, rOutMax) - rP, rOutMax);
+    rOut := LIMIT(rOutMin, rP + rIntegral, rOutMax);
     xAtLimit := FALSE;
     RETURN;
 END_IF
@@ -52,6 +56,7 @@ IF rTi > 0.0 THEN
         rIntegral := rIntegral + rIncrement;
     END_IF
 END_IF
+rIntegral := LIMIT(rOutMin, rIntegral, rOutMax);    // integrator clamping
 
 rOut := LIMIT(rOutMin, rP + rIntegral, rOutMax);
 xAtLimit := (rOut >= rOutMax) OR (rOut <= rOutMin);

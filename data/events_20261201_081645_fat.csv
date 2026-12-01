@@ -1,0 +1,116 @@
+timestamp,event,detail
+2026-12-01T08:16:50,TEST_START,T1 Normal control
+2026-12-01T08:18:50,CHECK,PASS: Level within ±0.10 m of SP (last 60 s) (max deviation 0.030 m)
+2026-12-01T08:18:50,CHECK,PASS: Lead pump P-101A running throughout ()
+2026-12-01T08:18:50,CHECK,PASS: Lead speed steady 50-85 % (67.7-73.2 %)
+2026-12-01T08:18:50,CHECK,PASS: No alarms active ()
+2026-12-01T08:18:50,TEST_END,T1 Normal control
+2026-12-01T08:18:53,TEST_START,T2 Setpoint change
+2026-12-01T08:18:53,SET,rLevelSP=2.5
+2026-12-01T08:21:17,CHECK,PASS: Level reaches new SP 2.5 m (54 s to 2.45 m)
+2026-12-01T08:21:17,CHECK,PASS: Overshoot < 0.15 m (peak 2.573 m)
+2026-12-01T08:21:17,CHECK,PASS: Settled within ±0.10 m (2.560 m)
+2026-12-01T08:21:17,SET,rLevelSP=2.0
+2026-12-01T08:22:04,CHECK,PASS: Level returns to SP 2.0 m (47 s)
+2026-12-01T08:22:04,TEST_END,T2 Setpoint change
+2026-12-01T08:22:57,TEST_START,T3 Lag pump
+2026-12-01T08:22:57,FAULT_ON,xSimHighInflow
+2026-12-01T08:24:22,CHECK,PASS: Lag pump P-101B starts on high demand (84 s after surge)
+2026-12-01T08:24:22,CHECK,PASS: Lead at ≥ 95 % when lag started (lead 100 %)
+2026-12-01T08:24:42,FAULT_OFF,xSimHighInflow
+2026-12-01T08:25:41,CHECK,PASS: Lag pump stops when demand falls (59 s after surge removed)
+2026-12-01T08:25:41,CHECK,PASS: Lead P-101A keeps running ()
+2026-12-01T08:25:41,TEST_END,T3 Lag pump
+2026-12-01T08:25:44,TEST_START,T4 Failover
+2026-12-01T08:25:44,SET,iLeadPump=1
+2026-12-01T08:25:44,FAULT_ON,xSimMotorFaultA
+2026-12-01T08:25:44,CHECK,PASS: P-101A trips on VFD fault (Motor/VFD fault)
+2026-12-01T08:25:46,CHECK,PASS: P-101B takes over as lead (running 1.5 s after trip)
+2026-12-01T08:25:46,CHECK,PASS: Alarm 7 'P-101A tripped' active and unacknowledged ()
+2026-12-01T08:26:09,CHECK,PASS: Level held within ±0.3 m of SP during failover (max dev 0.13 m)
+2026-12-01T08:26:09,FAULT_OFF,xSimMotorFaultA
+2026-12-01T08:26:09,CMD,xCmdReset
+2026-12-01T08:26:09,CHECK,PASS: P-101A trip resets after fault cleared ()
+2026-12-01T08:26:09,TEST_END,T4 Failover
+2026-12-01T08:26:12,TEST_START,T5 Overcurrent
+2026-12-01T08:26:12,SET,iLeadPump=1
+2026-12-01T08:26:13,FAULT_ON,xSimOverloadA
+2026-12-01T08:26:15,CHECK,PASS: P-101A trips on overcurrent (Overcurrent)
+2026-12-01T08:26:15,CHECK,PASS: Trip within 3 s of overload (1.5 s)
+2026-12-01T08:26:16,CHECK,PASS: Standby P-101B takes over ()
+2026-12-01T08:26:16,FAULT_OFF,xSimOverloadA
+2026-12-01T08:26:16,CMD,xCmdReset
+2026-12-01T08:26:16,TEST_END,T5 Overcurrent
+2026-12-01T08:26:19,TEST_START,T6 Plugged line
+2026-12-01T08:26:19,FAULT_ON,xSimPlugLine
+2026-12-01T08:26:24,CHECK,"PASS: FAL-101 low discharge flow alarm (5.1 s, flow 38 m³/h)"
+2026-12-01T08:26:29,CHECK,PASS: P-101B trips on low discharge flow (Low discharge flow)
+2026-12-01T08:26:41,CHECK,PASS: Standby P-101A starts and also trips (common line plugged) (Low discharge flow)
+2026-12-01T08:26:42,CHECK,PASS: Alarm 11 'No pump available' active ()
+2026-12-01T08:26:42,FAULT_OFF,xSimPlugLine
+2026-12-01T08:26:42,CMD,xCmdReset
+2026-12-01T08:26:43,CHECK,PASS: Control recovers after line cleared and reset (1.5 s)
+2026-12-01T08:26:43,TEST_END,T6 Plugged line
+2026-12-01T08:26:46,TEST_START,T7 High-high level
+2026-12-01T08:26:46,SET,iLeadPump=1
+2026-12-01T08:26:46,FAULT_ON,xSimCloseSuctionB
+2026-12-01T08:26:46,FAULT_ON,xSimMotorFaultA
+2026-12-01T08:26:46,FAULT_ON,xSimHighInflow
+2026-12-01T08:26:48,CHECK,"PASS: No pump available alarm (P-101A tripped, HV-101B closed) ()"
+2026-12-01T08:27:41,CHECK,PASS: LAH-101 at 3.2 m (level 3.23 m)
+2026-12-01T08:28:00,CHECK,PASS: LAHH-101 closes XV-100 (inflow diverted) (level 3.60 m)
+2026-12-01T08:28:15,CHECK,PASS: Level stops rising once diverted (3.60 -> 3.60 m)
+2026-12-01T08:28:15,FAULT_OFF,xSimMotorFaultA
+2026-12-01T08:28:15,FAULT_OFF,xSimCloseSuctionB
+2026-12-01T08:28:15,FAULT_OFF,xSimHighInflow
+2026-12-01T08:28:15,CMD,xCmdReset
+2026-12-01T08:28:43,CHECK,PASS: XV-100 stays latched closed below LAH until reset (level 2.85 m)
+2026-12-01T08:28:43,CMD,xCmdReset
+2026-12-01T08:28:44,CHECK,PASS: RESET reopens XV-100 when level below LAH ()
+2026-12-01T08:28:44,TEST_END,T7 High-high level
+2026-12-01T08:33:02,TEST_START,T8 LT-101 failure
+2026-12-01T08:33:02,FAULT_ON,xSimLT101Fail
+2026-12-01T08:33:03,CHECK,PASS: LT-101 signal failure alarm (1.5 s)
+2026-12-01T08:33:19,CHECK,PASS: LIC-101 output frozen on bad PV (drift 0.00 %)
+2026-12-01T08:33:19,CHECK,PASS: Lead P-101A keeps running (no spurious stop) ()
+2026-12-01T08:33:19,CHECK,PASS: Level alarms suppressed while PV bad ()
+2026-12-01T08:33:19,FAULT_OFF,xSimLT101Fail
+2026-12-01T08:33:22,CMD,xCmdAck
+2026-12-01T08:33:22,TEST_END,T8 LT-101 failure
+2026-12-01T08:34:38,TEST_START,T9 Dry-run protection
+2026-12-01T08:34:38,CMD,xCmdManual
+2026-12-01T08:34:39,SET,rManSpeedA=100.0
+2026-12-01T08:37:50,CHECK,PASS: LAL-101 alarm at 0.8 m (level 0.78 m)
+2026-12-01T08:38:24,CHECK,PASS: LALL-101 dry-run interlock at 0.5 m (level 0.51 m)
+2026-12-01T08:38:24,CHECK,PASS: P-101A stopped by interlock (0.0 s)
+2026-12-01T08:38:25,CMD,xCmdStartA
+2026-12-01T08:38:30,CHECK,PASS: Restart blocked while interlock active ()
+2026-12-01T08:38:30,CMD,xCmdAuto
+2026-12-01T08:40:17,CHECK,PASS: Lead restarts in AUTO above 1.5 m (level 1.51 m)
+2026-12-01T08:40:17,TEST_END,T9 Dry-run protection
+2026-12-01T08:42:20,TEST_START,T10 Duty rotation
+2026-12-01T08:42:20,SET,rRotateTime_s=120.0
+2026-12-01T08:42:20,CHECK,PASS: Lead rotates when run time exceeds setting (P-101A -> P-101B)
+2026-12-01T08:44:22,CHECK,PASS: Rotation interval matches 120 s setting (122 s)
+2026-12-01T08:44:23,CHECK,PASS: Only the new lead runs after rotation (lead P-101A)
+2026-12-01T08:44:23,SET,rRotateTime_s=1000000.0
+2026-12-01T08:44:23,TEST_END,T10 Duty rotation
+2026-12-01T08:44:26,TEST_START,T11 Alarm handling
+2026-12-01T08:44:26,FAULT_ON,xSimLT101Fail
+2026-12-01T08:44:27,CHECK,PASS: New alarm: ACTIVE + UNACKED ()
+2026-12-01T08:44:27,CMD,xCmdAck
+2026-12-01T08:44:28,CHECK,"PASS: After ACK: ACTIVE, acknowledged ()"
+2026-12-01T08:44:28,FAULT_OFF,xSimLT101Fail
+2026-12-01T08:44:30,CHECK,PASS: After clearing: alarm gone ()
+2026-12-01T08:44:30,FAULT_ON,xSimLT101Fail
+2026-12-01T08:44:32,FAULT_OFF,xSimLT101Fail
+2026-12-01T08:44:32,CHECK,"PASS: Cleared before ACK: RTN UNACK (not active, unacked) ()"
+2026-12-01T08:44:32,CMD,xCmdAck
+2026-12-01T08:44:33,CHECK,PASS: ACK clears RTN UNACK ()
+2026-12-01T08:44:33,TEST_END,T11 Alarm handling
+2026-12-01T08:44:36,TEST_START,T12 Bumpless transfer
+2026-12-01T08:44:36,CMD,xCmdManual
+2026-12-01T08:44:46,CHECK,PASS: AUTO -> MANUAL: no speed bump (max change 0.00 %)
+2026-12-01T08:44:46,CMD,xCmdAuto
+2026-12-01T08:44:49,CHECK,PASS: MANUAL -> AUTO: no speed bump (PID preloaded) (mean change 0.48 % (sample noise ±0.6 %))
+2026-12-01T08:44:49,TEST_END,T12 Bumpless transfer

@@ -40,6 +40,7 @@
 |---|-------------|-----|--------|
 | F1 | Dry run: lag pump never stopped after a surge. Lag-stop threshold 55 % was inside the 51-55 % two-pump operating band at normal inflow. | Threshold raised to 60 % and made a parameter (`GVL_PAR.rLagStopSpeed`). | T3, T7 re-run: pass |
 | F2 | Dry run: level noise x Kp gave up to ±2 % VFD speed jitter; bumpless-transfer check failed on noise. | 3 s first-order PV filter on LT-101 for LIC-101 (`GVL_PAR.rLevelFilterTime`). | T1, T12 re-run: pass |
+| F3 | FAT run 1 (all 12 tests passed): historian review showed LIC-101 recovering in the wrong direction after the high-high event. Output fell from 60 % to the 30 % minimum while the level was 0.85 m above SP, and the level rose again (see `docs/findings/F3_before_T7_trend.png`). Root cause: the bumpless-transfer preload set the integral to about -115 % while both pumps were unavailable. | Integral clamped to the output range in `FB_PI` (preload and running). New T7 check: LIC-101 output ≥ 90 % while level > SP + 0.5 m after reset. | Full FAT run 2 |
 
 ## Sign-off
 All tests passed / punch items closed: ☐   Signature: ____________

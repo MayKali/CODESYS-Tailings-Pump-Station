@@ -70,7 +70,7 @@ def test_windows(events):
     return sorted(tests, key=lambda x: x[1])
 
 
-def plot_window(hist, events, title, start, end, path, bands=None):
+def plot_window(hist, events, title, start, end, path, bands=None, annotate=True, focus=None):
     rows = [r for r in hist if start <= r["t"] <= end]
     if len(rows) < 2:
         print(f"  skipped {title}: no historian data in window")
@@ -122,21 +122,26 @@ def plot_window(hist, events, title, start, end, path, bands=None):
 
     # fault injection shading and event markers
     fault_cols = [c for c in FAULT_LABEL if c in rows[0]]
+    n_lab = 0
     for c in fault_cols:
         on = col(rows, c)
         i = 0
         while i < len(on):
-            if on[i] == 1:
+            in_focus = focus is None or (focus[0] - dt.timedelta(seconds=2) <= t[i] <= focus[1])
+            if on[i] == 1 and in_focus:
                 j = i
                 while j < len(on) and on[j] == 1:
                     j += 1
                 for a in ax:
                     a.axvspan(t[i], t[min(j, len(t) - 1)], color="#C0504D", alpha=0.08)
-                ax[0].text(t[i], 3.95, FAULT_LABEL[c], fontsize=7, color="#C0504D", va="top")
+                if annotate:
+                    ax[0].text(t[i], 3.95 - 0.28 * (n_lab % 3), FAULT_LABEL[c], fontsize=7,
+                               color="#C0504D", va="top")
+                    n_lab += 1
                 i = j
             i += 1
     for e in events:
-        if start <= e["t"] <= end and e["event"] in ("CMD", "SET"):
+        if annotate and start <= e["t"] <= end and e["event"] in ("CMD", "SET"):
             for a in ax:
                 a.axvline(e["t"], color="#606060", lw=0.6, ls="--", alpha=0.6)
             ax[3].text(e["t"], 4.75, e["detail"].replace("xCmd", ""), fontsize=6.5, rotation=90,
@@ -147,8 +152,8 @@ def plot_window(hist, events, title, start, end, path, bands=None):
                 a.axvspan(s, e, color="#1F3F73", alpha=0.05)
             ax[0].text(s, -0.5, name.split()[0], fontsize=7, color="#1F3F73")
 
-    for a in (ax[0], ax[1]):
-        a.legend(loc="upper left", fontsize=7, ncol=3, framealpha=0.8)
+    ax[0].legend(loc="lower right", fontsize=7, ncol=2, framealpha=0.85)
+    ax[1].legend(loc="upper left", fontsize=7, ncol=3, framealpha=0.85)
     h1, l1 = ax[2].get_legend_handles_labels()
     h2, l2 = ax2b.get_legend_handles_labels()
     ax[2].legend(h1 + h2, l1 + l2, loc="upper left", fontsize=7, ncol=4, framealpha=0.8)
@@ -177,12 +182,16 @@ def generate(hist, events, out_dir=OUT):
     print(f"{len(hist)} historian rows, {len(events)} events, {len(tests)} tests")
     plot_window(hist, events, "TK-101 pump station - FAT session overview",
                 hist[0]["t"], hist[-1]["t"], out_dir / "overview.png",
-                bands=[(n, s, e or hist[-1]["t"]) for n, s, e in tests])
+                bands=[(n, s, e or hist[-1]["t"]) for n, s, e in tests], annotate=False)
     rows_out = {}
-    for name, s, e in tests:
+    for k, (name, s, e) in enumerate(tests):
         e = e or hist[-1]["t"]
         tag = name.split()[0]
-        rows = plot_window(hist, events, f"FAT {name}", s - PAD, e + PAD, out_dir / f"{tag}_trend.png")
+        # pad by up to 20 s, but never into the neighbouring test
+        prev_end = tests[k - 1][2] if k > 0 and tests[k - 1][2] else s - PAD
+        next_start = tests[k + 1][1] if k + 1 < len(tests) else e + PAD
+        w0, w1 = max(s - PAD, prev_end), min(e + PAD, next_start)
+        rows = plot_window(hist, events, f"FAT {name}", w0, w1, out_dir / f"{tag}_trend.png", focus=(s, e))
         if rows:
             inner = [r for r in rows if s <= r["t"] <= e] or rows
             rows_out[name] = summarise(name, inner, s, e)
