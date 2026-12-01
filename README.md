@@ -55,6 +55,8 @@ The PLC runs the same logic it would run on a real controller. Only the field (s
 | F2 | Dry run of the test suite | Transmitter noise multiplied by controller gain gave ±2 % VFD speed jitter | 3 s first-order PV filter |
 | F3 | Historian review of FAT run 1, where **all tests had passed** | After the overflow event the controller drove the pumps to **minimum speed with the level 0.85 m above setpoint**: the bumpless-transfer preload had wound the integral to -115 % | Integral clamped to the output range; a T7 check added so it cannot regress |
 
+The test harness was tested too. FAT run 2 exposed a race in the runner (RESET sent before the simulated fault had cleared, which the PLC correctly ignored) and a stale PLC download. The runner now retries the reset, and it refuses to start unless the PLC is in RUN on the expected logic revision (`GVL_PAR.iLogicRev`).
+
 F3 shows why the data was reviewed even after a full pass:
 
 ![F3 before fix](docs/findings/F3_before_T7_trend.png)

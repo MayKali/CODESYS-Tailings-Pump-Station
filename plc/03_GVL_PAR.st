@@ -4,6 +4,10 @@
 // =====================================================================
 {attribute 'qualified_only'}
 VAR_GLOBAL
+    // ---------- Logic revision ----------
+    iLogicRev           : INT := 3;         // increment on every logic change; run_fat.py refuses to
+                                            // test a PLC that reports a different revision
+
     // ---------- LT-101 ----------
     rLevelSpan          : REAL := 4.0;      // m   calibrated range 0-4 m
     rLevelBadLow        : REAL := -0.2;     // m   below = signal failure (open circuit / <3.6 mA)

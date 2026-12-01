@@ -45,6 +45,7 @@ STATE_TAGS = [
     "GVL_HMI.xDryRunIlk", "GVL_HMI.axAlmActive", "GVL_HMI.axAlmUnacked",
     "GVL_HMI.iAlmCountActive", "GVL_HMI.xInternalSim",
 ]
+EXPECTED_LOGIC_REV = 3  # must match GVL_PAR.iLogicRev in plc/03_GVL_PAR.st
 ROTATE_INHIBIT = 1.0e6   # s, duty rotation held off during the other tests
 ROTATE_NORMAL = 600.0
 TRIP_NAMES = {0: "none", 1: "Motor/VFD fault", 2: "Overcurrent", 3: "Fail to start", 4: "Low discharge flow"}
@@ -125,28 +126,111 @@ class FatRunner:
         return ok
 
     def snap(self, test_id):
-        """Capture the HMI window only (falls back to the full screen)."""
+        """Capture the HMI window without moving, resizing or focusing it.
+
+        Uses the Win32 PrintWindow call, which renders the window into a bitmap even when other
+        windows cover it. Falls back to a plain screen grab elsewhere."""
         if not self.grab:
             return
         path = OUT / f"{test_id}_hmi.png"
-        bbox = None
+        img = None
         try:
-            import ctypes  # noqa: PLC0415
-            from ctypes import wintypes  # noqa: PLC0415
-            user32 = ctypes.windll.user32
-            user32.SetProcessDPIAware()
-            hwnd = user32.FindWindowW(None, "TK-101 Tailings Sump Pump Station")
-            if hwnd:
-                user32.ShowWindow(hwnd, 9)            # restore if minimised
-                user32.SetForegroundWindow(hwnd)
-                time.sleep(0.4)
-                r = wintypes.RECT()
-                user32.GetWindowRect(hwnd, ctypes.byref(r))
-                bbox = (r.left, r.top, r.right, r.bottom)
-        except Exception:  # noqa: BLE001 - not Windows or no access: full screen
-            bbox = None
-        self.grab.grab(bbox=bbox).save(path)
+            img = self._print_window("TK-101")
+        except Exception as exc:  # noqa: BLE001 - not Windows, window closed, GDI failure
+            log.debug("PrintWindow failed: %s", exc)
+        if img is None:
+            img = self.grab.grab()
+        try:
+            img.save(path)
+        except OSError:                       # e.g. the old PNG is open in a photo viewer
+            path = path.with_name(f"{test_id}_hmi_{dt.datetime.now():%H%M%S}.png")
+            try:
+                img.save(path)
+            except OSError as exc:
+                log.warning("Screenshot for %s not saved: %s", test_id, exc)
+                return
         self.shots[test_id] = path.name
+
+    @staticmethod
+    def _find_window(title_part="TK-101"):
+        """Return the handle of the first visible top-level window whose title contains title_part."""
+        import ctypes  # noqa: PLC0415
+        from ctypes import wintypes  # noqa: PLC0415
+        user32 = ctypes.windll.user32
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def callback(hwnd, _lparam):
+            n = user32.GetWindowTextLengthW(hwnd)
+            if n and user32.IsWindowVisible(hwnd):
+                buf = ctypes.create_unicode_buffer(n + 1)
+                user32.GetWindowTextW(hwnd, buf, n + 1)
+                if title_part.lower() in buf.value.lower():
+                    found.append((hwnd, buf.value))
+            return True
+
+        user32.EnumWindows(callback, 0)
+        FatRunner._windows_found = found
+        # prefer the Tk HMI over e.g. a photo viewer showing "T6_hmi.png"
+        for hwnd, text in found:
+            if text.lower().startswith(title_part.lower()):
+                return hwnd
+        return found[0][0] if found else None
+
+    @staticmethod
+    def _print_window(title):
+        import ctypes  # noqa: PLC0415
+        from ctypes import wintypes  # noqa: PLC0415
+        from PIL import Image  # noqa: PLC0415
+        user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+        H = ctypes.c_void_p                                   # 64-bit safe handle type
+        user32.IsIconic.argtypes = [H]
+        user32.GetWindowRect.argtypes = [H, ctypes.POINTER(wintypes.RECT)]
+        user32.GetWindowDC.argtypes, user32.GetWindowDC.restype = [H], H
+        user32.ReleaseDC.argtypes = [H, H]
+        user32.PrintWindow.argtypes = [H, H, wintypes.UINT]
+        gdi32.CreateCompatibleDC.argtypes, gdi32.CreateCompatibleDC.restype = [H], H
+        gdi32.CreateCompatibleBitmap.argtypes, gdi32.CreateCompatibleBitmap.restype = [H, ctypes.c_int, ctypes.c_int], H
+        gdi32.SelectObject.argtypes, gdi32.SelectObject.restype = [H, H], H
+        gdi32.DeleteObject.argtypes = [H]
+        gdi32.DeleteDC.argtypes = [H]
+        gdi32.GetDIBits.argtypes = [H, H, wintypes.UINT, wintypes.UINT, ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT]
+        # No DPI-awareness change: the Tk HMI is DPI-unaware, so window size and rendering must both
+        # be in the same (scaled) units or the bitmap gets a black band on scaled displays.
+        hwnd = FatRunner._find_window(title)
+        if not hwnd or user32.IsIconic(hwnd):                # not open, or minimised: nothing to draw
+            return None
+        rect = wintypes.RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        w, h = rect.right - rect.left, rect.bottom - rect.top
+        hwnd_dc = user32.GetWindowDC(hwnd)
+        mem_dc = gdi32.CreateCompatibleDC(hwnd_dc)
+        bmp = gdi32.CreateCompatibleBitmap(hwnd_dc, w, h)
+        old = gdi32.SelectObject(mem_dc, bmp)
+        try:
+            if not user32.PrintWindow(hwnd, mem_dc, 2):      # 2 = PW_RENDERFULLCONTENT
+                return None
+
+            class BITMAPINFOHEADER(ctypes.Structure):
+                _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG),
+                            ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD),
+                            ("biCompression", wintypes.DWORD), ("biSizeImage", wintypes.DWORD),
+                            ("biXPelsPerMeter", wintypes.LONG), ("biYPelsPerMeter", wintypes.LONG),
+                            ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
+            bi = BITMAPINFOHEADER()
+            bi.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+            bi.biWidth, bi.biHeight, bi.biPlanes, bi.biBitCount = w, -h, 1, 32   # top-down, BGRA
+            buf = ctypes.create_string_buffer(w * h * 4)
+            if not gdi32.GetDIBits(mem_dc, bmp, 0, h, buf, ctypes.byref(bi), 0):
+                return None
+            img = Image.frombuffer("RGBA", (w, h), buf, "raw", "BGRA", 0, 1).convert("RGB")
+            content = img.convert("L").point(lambda p: 255 if p > 10 else 0).getbbox()
+            return img.crop(content) if content else None      # trim black margins; all black = failed
+        finally:
+            gdi32.SelectObject(mem_dc, old)
+            gdi32.DeleteObject(bmp)
+            gdi32.DeleteDC(mem_dc)
+            user32.ReleaseDC(hwnd, hwnd_dc)
 
     # ---------------- plant I/O ----------------
     async def state(self) -> S:
@@ -201,6 +285,36 @@ class FatRunner:
                     and s.trip["A"] == 0 and s.trip["B"] == 0):
                 return s
         raise TestTimeout("plant did not return to steady state")
+
+    async def reset_until(self, cond, timeout, what):
+        """Press RESET once a second until cond is met. A real PLC (correctly) ignores RESET while
+        the trip cause is still present, so a single reset sent with the fault clearing can be lost."""
+        t0 = time.monotonic()
+        while True:
+            await self.cmd("Reset")
+            await asyncio.sleep(1.0)
+            s = await self.state()
+            if cond(s):
+                return s, time.monotonic() - t0
+            if time.monotonic() - t0 > timeout:
+                raise TestTimeout(f"{what} not reached within {timeout:.0f} s")
+
+    async def preflight(self):
+        """Refuse to run against a stale or stopped PLC."""
+        try:
+            rev = (await self.plc.read(["GVL_PAR.iLogicRev"]))["GVL_PAR.iLogicRev"]
+        except KeyError:
+            raise SystemExit("GVL_PAR.iLogicRev not found: re-run tools/create_codesys_objects.py, rebuild the "
+                             "Symbol Configuration (GVL_PAR fully ticked) and download.") from None
+        if rev != EXPECTED_LOGIC_REV:
+            raise SystemExit(f"PLC reports logic rev {rev}, expected {EXPECTED_LOGIC_REV}: re-run the CODESYS "
+                             "script, then Login -> download -> F5.")
+        await self.plc.write({"GVL_HMI.xCmdAck": True})
+        await asyncio.sleep(1.0)
+        if (await self.plc.read(["GVL_HMI.xCmdAck"]))["GVL_HMI.xCmdAck"]:
+            raise SystemExit("PLC is not executing (command bit not cleared): check CODESYS shows RUN, press F5.")
+        self.logic_rev = rev
+        log.info("Preflight OK: PLC running logic rev %s", rev)
 
     async def force_lead(self, pump):
         await self.setp("GVL_HMI.iLeadPump", 1 if pump == "A" else 2)
@@ -264,9 +378,8 @@ class FatRunner:
                    max(abs(x.level - x.sp) for x in data) <= 0.3,
                    f"max dev {max(abs(x.level - x.sp) for x in data):.2f} m")
         await self.fault("xSimMotorFaultA", False)
-        await self.cmd("Reset")
-        s, _ = await self.wait_until(lambda s: s.trip["A"] == 0, 5, "P-101A reset")
-        self.check("P-101A trip resets after fault cleared", True)
+        s, t = await self.reset_until(lambda s: s.trip["A"] == 0, 10, "P-101A reset")
+        self.check("P-101A trip resets after fault cleared", True, f"{t:.1f} s")
 
     async def t5(self):
         await self.force_lead("A")
@@ -278,7 +391,7 @@ class FatRunner:
         self.check("Standby P-101B takes over", True)
         self.snap("T5")
         await self.fault("xSimOverloadA", False)
-        await self.cmd("Reset")
+        await self.reset_until(lambda s: s.trip["A"] == 0, 10, "P-101A reset")
 
     async def t6(self):
         s = await self.state()
@@ -296,7 +409,7 @@ class FatRunner:
         self.check("Alarm 11 'No pump available' active", True)
         self.snap("T6")
         await self.fault("xSimPlugLine", False)
-        await self.cmd("Reset")
+        await self.reset_until(lambda s: s.trip["A"] == 0 and s.trip["B"] == 0, 10, "trips reset")
         s, t = await self.wait_until(lambda s: s.run["A"] or s.run["B"], 15, "pump restart")
         self.check("Control recovers after line cleared and reset", True, f"{t:.1f} s")
 
@@ -318,7 +431,10 @@ class FatRunner:
                    f"{data[0].level:.2f} -> {data[-1].level:.2f} m")
         for f in ("xSimMotorFaultA", "xSimCloseSuctionB", "xSimHighInflow"):
             await self.fault(f, False)
-        await self.cmd("Reset")
+        s, _ = await self.reset_until(lambda s: s.trip["A"] == 0, 10, "P-101A reset")
+        s, _ = await self.wait_until(lambda s: s.run["A"] and s.run["B"], 10, "both pumps running")
+        self.check("Both pumps run at 100 % while I-2 is active", s.speed["A"] >= 99 and s.speed["B"] >= 99,
+                   f"A {s.speed['A']:.0f} % / B {s.speed['B']:.0f} %")
         s, t = await self.wait_until(lambda s: s.level < 3.0, 180, "level below 3.0 m")
         await asyncio.sleep(5)
         s = await self.state()
@@ -440,6 +556,7 @@ class FatRunner:
     ]
 
     async def run(self, selected):
+        await self.preflight()
         s = await self.state()
         if s.internal_sim:
             log.warning("PLC is using its internal PRG_Sim - start plant_sim.py so the historian records the run")
@@ -488,7 +605,7 @@ class FatRunner:
         L = ["# TK-101 Pump Station - Automated FAT Report", "",
              f"- **Run:** {self.t_start:%Y-%m-%d %H:%M} to {self.t_end:%H:%M} "
              f"({(self.t_end - self.t_start).seconds // 60} min)",
-             f"- **Logic version (git):** `{commit}`",
+             f"- **Logic version:** git `{commit}`, PLC logic rev {getattr(self, 'logic_rev', 'n/a')} (verified at start)",
              "- **Setup:** CODESYS Control Win V3 soft PLC, Python plant model over OPC UA (software-in-the-loop)",
              "- **Method:** `python/run_fat.py` injects each fault over OPC UA, checks the PLC response against "
              "its acceptance criterion, and logs every action to `data/` (events + 1 s historian).",
