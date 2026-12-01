@@ -1,4 +1,4 @@
-# Tailings Sump Pump Station: learning PLC control without any hardware
+# Tailings Sump Pump Station:
 
 This is a project done in CODESYS simulating oil-sands tailings sump with two slurry pumps, an operator screen, and a test script that throws faults at it to see if the control logic holds up.
 
