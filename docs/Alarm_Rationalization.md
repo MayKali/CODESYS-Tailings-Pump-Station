@@ -1,6 +1,6 @@
-# Alarm list
+# Alarm Rationalization: TK-101 Tailings Sump Pump Station
 
-I wrote this following the ISA-18.2 idea of alarm rationalization: each alarm has a defined consequence, an operator action and the time available to act. Alarms without an operator action were not configured.
+Document TPS-ALM-001 Rev B, following the ISA-18.2 alarm management lifecycle. Each alarm has a defined consequence, an operator action and the time available to act. Alarms without an operator action were not configured.
 
 **Priority basis**
 * **HIGH:** environmental release or equipment damage likely within minutes; act immediately.

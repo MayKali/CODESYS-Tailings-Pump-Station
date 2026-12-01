@@ -1,6 +1,6 @@
-# I/O list
+# I/O List: TK-101 Tailings Sump Pump Station
 
-PLC tags are in `GVL_IO` ([plc/01_GVL_IO.st](../plc/01_GVL_IO.st)). In this project the field side is simulated by `python/plant_sim.py` over OPC UA. The "Signal" column gives the signal a real installation would use.
+Document TPS-IO-001 Rev B. PLC tags are in `GVL_IO` ([plc/01_GVL_IO.st](../plc/01_GVL_IO.st)). In this project the field side is simulated by `python/plant_sim.py` over OPC UA. The "Signal" column gives the signal a real installation would use.
 
 | # | Instrument / device tag | Description | Type | Signal | Range / states | PLC tag |
 |---|---|---|---|---|---|---|
