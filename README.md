@@ -89,4 +89,3 @@ IEC 61131-3 (PLC languages) · ISA-5.1 (instrument symbols and tags) · ISA-18.2
 * Compare PID with MPC on the level loop.
 
 ---
-*Mohamad Abbas, EIT. Process and plant are simulated for portfolio purposes.*
