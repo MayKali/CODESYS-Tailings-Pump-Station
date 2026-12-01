@@ -1,7 +1,6 @@
 # TK-101 Tailings Sump Pump Station: Factory Acceptance Test (FAT)
 
 **System:** CODESYS Control Win V3 soft PLC + Python plant model (software-in-the-loop) + Python HMI
-**Logic version:** see Git commit hash ____________   **Tested by:** ____________   **Date:** ____________
 
 ## Pre-test conditions
 - PLC in RUN, `plant_sim.py` and `hmi.py` running, HMI shows "Connected" and "Plant model: Python plant_sim.py".

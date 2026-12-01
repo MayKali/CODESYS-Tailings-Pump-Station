@@ -32,6 +32,8 @@ VAR
 
     // Level
     rLevel          : REAL;
+    rLevelFilt      : REAL;     // filtered level for LIC-101
+    xFiltInit       : BOOL;
     rLevelPct       : REAL;
     xLevelBad       : BOOL;
 
@@ -72,7 +74,16 @@ END_IF
 // ================= 2. LT-101 level measurement and validation =================
 rLevel := GVL_IO.AI_LT101_Level;
 xLevelBad := (rLevel < GVL_PAR.rLevelBadLow) OR (rLevel > GVL_PAR.rLevelBadHigh);
-rLevelPct := rLevel / GVL_PAR.rLevelSpan * 100.0;
+// First-order filter for the control PV (held at last good value while the signal is bad)
+IF NOT xLevelBad THEN
+    IF NOT xFiltInit THEN
+        rLevelFilt := rLevel;
+        xFiltInit := TRUE;
+    ELSE
+        rLevelFilt := rLevelFilt + (rLevel - rLevelFilt) * cfDt / (GVL_PAR.rLevelFilterTime + cfDt);
+    END_IF
+END_IF
+rLevelPct := rLevelFilt / GVL_PAR.rLevelSpan * 100.0;
 
 // ================= 3. Limit detection with deadband =================
 fbLimLAHH(rValue := rLevel, rLimit := GVL_PAR.rLAHH, rDeadband := GVL_PAR.rLevelDB, xHigh := TRUE);
@@ -130,10 +141,10 @@ IF NOT xLevelBad THEN
 END_IF
 
 // Lag pump: start when lead is near max and level still high; stop when demand falls
-tonLagStart(IN := xLeadRunning AND (fbLIC101.rOut >= 95.0)
+tonLagStart(IN := xLeadRunning AND (fbLIC101.rOut >= GVL_PAR.rLagStartSpeed)
                   AND (rLevel > GVL_HMI.rLevelSP + GVL_PAR.rLagStartOffset),
             PT := GVL_PAR.tLagStartDelay);
-tonLagStop(IN := xLagRunReq AND (fbLIC101.rOut < 55.0) AND NOT xHighHighIlk,
+tonLagStop(IN := xLagRunReq AND (fbLIC101.rOut < GVL_PAR.rLagStopSpeed) AND NOT xHighHighIlk,
            PT := GVL_PAR.tLagStopDelay);
 IF tonLagStart.Q OR xHighHighIlk THEN
     xLagRunReq := TRUE;

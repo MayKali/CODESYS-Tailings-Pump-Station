@@ -84,7 +84,7 @@ rSb := GVL_IO.AO_P101B_Speed / 100.0;
 GVL_IO.AI_P101A_Current := SEL(xRunA, 0.0, 15.0 + 75.0 * rSa * rSa * rSa);
 GVL_IO.AI_P101B_Current := SEL(xRunB, 0.0, 15.0 + 75.0 * rSb * rSb * rSb);
 IF GVL_HMI.xSimOverloadA AND xRunA THEN
-    GVL_IO.AI_P101A_Current := GVL_IO.AI_P101A_Current + 70.0;
+    GVL_IO.AI_P101A_Current := GVL_IO.AI_P101A_Current + 90.0;
 END_IF
 
 IF xRunA OR xRunB THEN

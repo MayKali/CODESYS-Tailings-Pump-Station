@@ -23,6 +23,14 @@ VAR_GLOBAL
     tLagStartDelay      : TIME := T#20S;
     tLagStopDelay       : TIME := T#30S;
     rRotateTime_s       : REAL := 600.0;    // s   duty rotation (10 min for demo; 24 h in a real plant)
+    rLagStartSpeed      : REAL := 95.0;     // %   LIC-101 output above which the lag pump may start
+    rLagStopSpeed       : REAL := 60.0;     // %   LIC-101 output below which the lag pump stops
+                                            //     (FAT finding F1: was 55 %, too close to the ~51-55 %
+                                            //      two-pump operating point, so the lag never stopped)
+
+    // ---------- LT-101 signal conditioning ----------
+    rLevelFilterTime    : REAL := 3.0;      // s   first-order PV filter for LIC-101
+                                            //     (FAT finding F2: unfiltered noise x Kp gave +/-2 % VFD jitter)
 
     // ---------- Pumps ----------
     rMinSpeed           : REAL := 30.0;     // %   VFD minimum speed

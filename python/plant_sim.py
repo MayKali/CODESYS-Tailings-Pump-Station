@@ -36,7 +36,8 @@ OUT_TAGS = ["GVL_IO.DO_P101A_Run", "GVL_IO.DO_P101B_Run", "GVL_IO.AO_P101A_Speed
 FAULT_TAGS = ["GVL_HMI.xSimPlugLine", "GVL_HMI.xSimMotorFaultA", "GVL_HMI.xSimOverloadA",
               "GVL_HMI.xSimLT101Fail", "GVL_HMI.xSimHighInflow", "GVL_HMI.xSimCloseSuctionB"]
 LOG_TAGS = ["GVL_HMI.rLevelSP", "GVL_HMI.rPidOut", "GVL_HMI.iLeadPump", "GVL_HMI.iStateA",
-            "GVL_HMI.iStateB", "GVL_HMI.iAlmCountActive", "GVL_HMI.xAutoMode"]
+            "GVL_HMI.iStateB", "GVL_HMI.iTripA", "GVL_HMI.iTripB", "GVL_HMI.iAlmCountActive",
+            "GVL_HMI.iAlmCountUnacked", "GVL_HMI.xAutoMode", "GVL_HMI.xDryRunIlk"]
 
 
 class SumpModel:
@@ -90,7 +91,7 @@ class SumpModel:
         cur_a = (15.0 + 75.0 * sa ** 3) * (0.7 if f["xSimPlugLine"] else 1.0) if run["A"] else 0.0
         cur_b = (15.0 + 75.0 * sb ** 3) * (0.7 if f["xSimPlugLine"] else 1.0) if run["B"] else 0.0
         if f["xSimOverloadA"] and run["A"]:
-            cur_a += 70.0
+            cur_a += 90.0
         if run["A"] or run["B"]:
             press = 80.0 + 320.0 * max(sa, sb) ** 2
             if f["xSimPlugLine"]:
@@ -130,13 +131,16 @@ async def main() -> None:
 
     data_dir = Path(__file__).resolve().parent.parent / "data"
     data_dir.mkdir(exist_ok=True)
-    csv_path = data_dir / f"history_{dt.date.today():%Y%m%d}.csv"
-    new_file = not csv_path.exists()
-    fh = open(csv_path, "a", newline="")
+    csv_path = data_dir / f"history_{dt.datetime.now():%Y%m%d_%H%M%S}.csv"   # one file per session
+    new_file = True
+    fh = open(csv_path, "w", newline="")
+    logging.info("Historian: %s", csv_path)
     writer = csv.writer(fh)
-    header = ["timestamp", "level_m", "level_sp_m", "inflow_m3h", "flow_m3h", "press_kpa",
-              "speed_a", "speed_b", "current_a", "current_b", "run_a", "run_b", "pid_out",
-              "lead", "state_a", "state_b", "alarms_active", "auto", "xv100_closed"]
+    fault_cols = [t.split(".")[1] for t in FAULT_TAGS]
+    header = (["timestamp", "level_m", "level_meas_m", "level_sp_m", "inflow_m3h", "flow_m3h",
+               "press_kpa", "speed_a", "speed_b", "current_a", "current_b", "run_a", "run_b",
+               "pid_out", "lead", "state_a", "state_b", "trip_a", "trip_b", "alarms_active",
+               "alarms_unacked", "auto", "xv100_closed", "dry_run_ilk"] + fault_cols)
     if new_file:
         writer.writerow(header)
 
@@ -156,17 +160,19 @@ async def main() -> None:
 
             if t0 - last_log >= 1.0:
                 last_log = t0
+                g = lambda tag, d=0: vals.get(f"GVL_HMI.{tag}", d)   # noqa: E731
                 writer.writerow([
                     dt.datetime.now().isoformat(timespec="seconds"),
-                    round(model.level, 3), vals.get("GVL_HMI.rLevelSP"), round(model.inflow, 1),
-                    round(model.qout, 1), round(inputs["GVL_IO.AI_PT101_Press"], 1),
+                    round(model.level, 3), round(inputs["GVL_IO.AI_LT101_Level"], 3),
+                    g("rLevelSP"), round(model.inflow, 1), round(model.qout, 1),
+                    round(inputs["GVL_IO.AI_PT101_Press"], 1),
                     round(out["AO_P101A_Speed"], 1), round(out["AO_P101B_Speed"], 1),
                     round(inputs["GVL_IO.AI_P101A_Current"], 1), round(inputs["GVL_IO.AI_P101B_Current"], 1),
                     int(inputs["GVL_IO.DI_P101A_RunFbk"]), int(inputs["GVL_IO.DI_P101B_RunFbk"]),
-                    round(vals.get("GVL_HMI.rPidOut", 0.0), 1), vals.get("GVL_HMI.iLeadPump"),
-                    vals.get("GVL_HMI.iStateA"), vals.get("GVL_HMI.iStateB"),
-                    vals.get("GVL_HMI.iAlmCountActive"), int(bool(vals.get("GVL_HMI.xAutoMode"))),
-                    int(bool(out["DO_XV100_Close"]))])
+                    round(g("rPidOut", 0.0), 1), g("iLeadPump"), g("iStateA"), g("iStateB"),
+                    g("iTripA"), g("iTripB"), g("iAlmCountActive"), g("iAlmCountUnacked"),
+                    int(bool(g("xAutoMode"))), int(bool(out["DO_XV100_Close"])),
+                    int(bool(g("xDryRunIlk")))] + [int(faults[c]) for c in fault_cols])
                 fh.flush()
             await asyncio.sleep(max(0.0, CYCLE - (time.monotonic() - t0)))
     finally:

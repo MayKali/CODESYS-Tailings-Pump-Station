@@ -8,10 +8,13 @@ Usage:  python hmi.py [--url opc.tcp://localhost:4840] [--user U --password P]
 import argparse
 import asyncio
 import collections
+import csv
+import datetime as dt
 import queue
 import threading
 import time
 import tkinter as tk
+from pathlib import Path
 from tkinter import ttk
 
 from opcua_common import PlcTags, add_connection_args
@@ -48,6 +51,27 @@ TRIPS = {0: "", 1: "Motor/VFD fault", 2: "Overcurrent", 3: "Fail to start", 4: "
 SIM_FLAGS = [("xSimPlugLine", "Plug discharge line"), ("xSimMotorFaultA", "P-101A VFD fault"),
              ("xSimOverloadA", "P-101A overload"), ("xSimLT101Fail", "LT-101 signal failure"),
              ("xSimHighInflow", "Inflow surge (+450 m3/h)"), ("xSimCloseSuctionB", "Close HV-101B")]
+
+
+FAT_TESTS = ["T1 Normal control", "T2 Setpoint change", "T3 Lag pump", "T4 Failover",
+             "T5 Overcurrent", "T6 Plugged line", "T7 High-high level", "T8 LT-101 failure",
+             "T9 Dry-run protection", "T10 Duty rotation", "T11 Alarm handling", "T12 Bumpless transfer"]
+
+
+class EventLog:
+    """Operator action / test marker log: data/events_<session>.csv"""
+
+    def __init__(self):
+        d = Path(__file__).resolve().parent.parent / "data"
+        d.mkdir(exist_ok=True)
+        self.path = d / f"events_{dt.datetime.now():%Y%m%d_%H%M%S}.csv"
+        self.fh = open(self.path, "w", newline="")
+        self.w = csv.writer(self.fh)
+        self.w.writerow(["timestamp", "event", "detail"])
+
+    def log(self, event: str, detail: str = "") -> None:
+        self.w.writerow([dt.datetime.now().isoformat(timespec="seconds"), event, detail])
+        self.fh.flush()
 
 
 class PlcLink(threading.Thread):
@@ -99,9 +123,10 @@ class Hmi(tk.Tk):
     def __init__(self, link: PlcLink):
         super().__init__()
         self.link = link
+        self.events = EventLog()
+        self.active_test = None
         self.title("TK-101 Tailings Sump Pump Station")
         self.configure(bg=BG)
-        self.geometry("1320x820")
         self.trend = collections.deque(maxlen=600)   # 10 min at 1 s
         self.last_trend = 0.0
         self.blink = False
@@ -144,7 +169,7 @@ class Hmi(tk.Tk):
         bottom = tk.Frame(mid, bg=BG)
         bottom.grid(row=1, column=0, sticky="nw", padx=8)
         cols = ("prio", "tag", "desc", "state")
-        self.alm = ttk.Treeview(bottom, columns=cols, show="headings", height=8)
+        self.alm = ttk.Treeview(bottom, columns=cols, show="headings", height=5)
         for c, w, h in zip(cols, (60, 90, 300, 110), ("Priority", "Tag", "Description", "State")):
             self.alm.heading(c, text=h)
             self.alm.column(c, width=w, anchor="w")
@@ -152,10 +177,7 @@ class Hmi(tk.Tk):
             self.alm.tag_configure(f"p{prio}", background=colour, foreground="black")
             self.alm.tag_configure(f"p{prio}_rtn", background="#E6E6E6", foreground=colour)
         self.alm.grid(row=0, column=0, sticky="nw")
-        self.tcv = tk.Canvas(bottom, width=230, height=200, bg="#E6E6E6", highlightthickness=1,
-                             highlightbackground=LINE)
-        self.tcv.grid(row=0, column=1, padx=8, sticky="nw")
-        self.trend_big = tk.Canvas(self, width=1300, height=150, bg="#E6E6E6",
+        self.trend_big = tk.Canvas(self, width=1300, height=170, bg="#E6E6E6",
                                    highlightthickness=1, highlightbackground=LINE)
         self.trend_big.pack(padx=8, pady=6, anchor="w")
 
@@ -195,23 +217,33 @@ class Hmi(tk.Tk):
         self.lic["pvout"].grid(row=3, column=1, columnspan=3, sticky="w")
 
     def _sim_panel(self, parent):
-        f = tk.LabelFrame(parent, text=" Simulation - fault injection ", bg=PANEL, fg=TEXT,
+        f = tk.LabelFrame(parent, text=" Simulation - fault injection and FAT ", bg=PANEL, fg=TEXT,
                           font=("Segoe UI", 10, "bold"))
         f.pack(fill="x", pady=4)
         self.sim_vars = {}
-        for tag, text in SIM_FLAGS:
+        for k, (tag, text) in enumerate(SIM_FLAGS):
             v = tk.IntVar()
             tk.Checkbutton(f, text=text, variable=v, bg=PANEL, anchor="w",
-                           command=lambda t=tag, v=v: self.link.write({f"GVL_HMI.{t}": bool(v.get())})
-                           ).pack(fill="x")
+                           command=lambda t=tag, v=v: self.set_fault(t, bool(v.get()))
+                           ).grid(row=k // 2, column=k % 2, sticky="w")
             self.sim_vars[tag] = v
         self.lbl_sim = tk.Label(f, text="", bg=PANEL, fg=DIM)
-        self.lbl_sim.pack(fill="x")
+        self.lbl_sim.grid(row=3, column=0, columnspan=2, sticky="w")
+        tf = tk.Frame(f, bg=PANEL)
+        tf.grid(row=4, column=0, columnspan=2, sticky="w", pady=(4, 2))
+        tk.Label(tf, text="FAT test", bg=PANEL, fg=DIM).pack(side="left")
+        self.cb_test = ttk.Combobox(tf, values=FAT_TESTS, width=20, state="readonly")
+        self.cb_test.current(0)
+        self.cb_test.pack(side="left", padx=3)
+        tk.Button(tf, text="START", width=6, command=self.test_start).pack(side="left", padx=1)
+        tk.Button(tf, text="END", width=5, command=self.test_end).pack(side="left", padx=1)
+        self.lbl_test = tk.Label(f, text="No test running", bg=PANEL, fg=DIM, font=("Segoe UI", 9, "bold"))
+        self.lbl_test.grid(row=5, column=0, columnspan=2, sticky="w")
 
     def _draw_static(self) -> None:
         c = self.cv
         # inlet line and XV-100
-        c.create_text(20, 60, text="From extraction plant", anchor="w", fill=DIM)
+        c.create_text(10, 52, text="From extraction plant", anchor="w", fill=DIM, width=85)
         c.create_line(20, 80, 210, 80, fill=LINE, width=3)
         c.create_line(210, 80, 210, 100, fill=LINE, width=3)
         c.create_text(110, 112, text="XV-100", fill=TEXT)
@@ -233,7 +265,7 @@ class Hmi(tk.Tk):
             c.create_line(488, y, 530, y, fill=LINE, width=3)
         c.create_line(530, 200, 530, 370, fill=LINE, width=3)
         c.create_line(530, 200, 770, 200, fill=LINE, width=3)
-        c.create_text(770, 185, text="To tailings pond", anchor="e", fill=DIM)
+        c.create_text(770, 216, text="To tailings pond", anchor="e", fill=DIM)
         for x, name in ((600, "FT-101"), (690, "PT-101")):
             c.create_line(x, 200, x, 170, fill=LINE)
             c.create_oval(x - 18, 134, x + 18, 170, outline=LINE, width=1.5)
@@ -246,6 +278,29 @@ class Hmi(tk.Tk):
     # ---------------- commands ----------------
     def cmd(self, tag: str) -> None:
         self.link.write({f"GVL_HMI.{tag}": True})
+        self.events.log("CMD", tag)
+
+    def set_fault(self, tag: str, on: bool) -> None:
+        self.link.write({f"GVL_HMI.{tag}": on})
+        self.events.log("FAULT_ON" if on else "FAULT_OFF", tag)
+
+    def test_start(self) -> None:
+        selected = self.cb_test.get()
+        if self.active_test:
+            self.test_end()
+        self.active_test = selected
+        self.cb_test.set(selected)
+        self.events.log("TEST_START", self.active_test)
+        self.lbl_test.config(text=f"> {self.active_test.split()[0]} running", fg=PRIO[1])
+
+    def test_end(self) -> None:
+        if self.active_test:
+            self.events.log("TEST_END", self.active_test)
+            self.lbl_test.config(text=f"{self.active_test.split()[0]} done", fg=TEXT)
+            self.active_test = None
+            idx = self.cb_test.current()
+            if idx < len(FAT_TESTS) - 1:
+                self.cb_test.current(idx + 1)
 
     def set_real(self, tag: str, entry: tk.Entry, lo: float, hi: float) -> None:
         try:
@@ -254,6 +309,7 @@ class Hmi(tk.Tk):
             return
         if lo <= v <= hi:
             self.link.write({f"GVL_HMI.{tag}": v})
+            self.events.log("SET", f"{tag}={v}")
             entry.delete(0, "end")
 
     # ---------------- cyclic update ----------------
@@ -365,18 +421,6 @@ class Hmi(tk.Tk):
         for prio, rtn, idx, tag, desc, state in sorted(rows):
             self.alm.insert("", "end", values=(PRIO_NAME[prio], tag, desc, state),
                             tags=(f"p{prio}_rtn" if rtn else f"p{prio}",))
-        # side panel: duty split and inlet status
-        t = self.tcv
-        t.delete("all")
-        t.create_text(115, 12, text="Pump duty split", fill=TEXT)
-        ha, hb = s.get("rRunHoursA", 0), s.get("rRunHoursB", 0)
-        tot = max(1e-6, ha + hb)
-        t.create_rectangle(20, 40, 20 + 190 * ha / tot, 70, fill=FILL, outline=LINE)
-        t.create_rectangle(20 + 190 * ha / tot, 40, 210, 70, fill="#7C8794", outline=LINE)
-        t.create_text(20, 85, text=f"A {ha * 60:6.1f} min", anchor="w", fill=TEXT)
-        t.create_text(210, 85, text=f"B {hb * 60:6.1f} min", anchor="e", fill=TEXT)
-        t.create_text(115, 130, text="Inlet: " + ("DIVERTED" if s.get("xInletDiverted") else "normal"),
-                      fill=PRIO[1] if s.get("xInletDiverted") else TEXT)
 
     def _update_trend(self, s) -> None:
         now = time.monotonic()
@@ -386,30 +430,55 @@ class Hmi(tk.Tk):
                                s.get("AO_P101A_Speed", 0.0), s.get("AO_P101B_Speed", 0.0)))
         t = self.trend_big
         t.delete("all")
-        w, h, x0 = 1300, 150, 50
-        t.create_text(8, 8, anchor="nw", fill=TEXT, font=("Segoe UI", 8),
-                      text="Last 10 min   level (m, left)  --  SP   |   speed A / B (%, right)")
-        for lvl in (0, 1, 2, 3, 4):
-            y = h - 10 - lvl * (h - 30) / 4
-            t.create_line(x0, y, w - 40, y, fill="#CCCCCC")
-            t.create_text(x0 - 6, y, text=str(lvl), anchor="e", fill=DIM, font=("Segoe UI", 8))
+        w, h = 1300, 170
+        x0, x1 = 60, w - 60          # plot area left/right
+        y0, y1 = 26, h - 26          # plot area top/bottom
+        lscale = (y1 - y0) / 4.0     # px per metre (0-4 m)
+        sscale = (y1 - y0) / 100.0   # px per % (0-100 %)
+        span = 600                   # seconds shown
+
+        # title and legend
+        t.create_text(x0, 11, anchor="w", fill=TEXT, font=("Segoe UI", 9, "bold"),
+                      text="LT-101 level and pump speed - last 10 min")
+        legend = [("Level (m)", "#1F3F73", 2, None), ("SP (m)", TEXT, 1, (6, 3)),
+                  ("P-101A speed (%)", "#8A8A8A", 1, None), ("P-101B speed (%)", "#B0B0B0", 1, (2, 2))]
+        lx = x0 + 330
+        for name, col, wid, dash in legend:
+            t.create_line(lx, 11, lx + 26, 11, fill=col, width=wid, dash=dash)
+            t.create_text(lx + 32, 11, anchor="w", text=name, fill=TEXT, font=("Segoe UI", 8))
+            lx += 150
+
+        # axes and grid
+        t.create_rectangle(x0, y0, x1, y1, outline=LINE)
+        for lvl in range(5):
+            y = y1 - lvl * lscale
+            t.create_line(x0, y, x1, y, fill="#CCCCCC")
+            t.create_text(x0 - 6, y, text=f"{lvl}", anchor="e", fill=DIM, font=("Segoe UI", 8))
+            t.create_text(x1 + 6, y, text=f"{lvl * 25}", anchor="w", fill=DIM, font=("Segoe UI", 8))
+        t.create_text(x0 - 40, (y0 + y1) / 2, text="m", fill=DIM, font=("Segoe UI", 8))
+        t.create_text(x1 + 40, (y0 + y1) / 2, text="%", fill=DIM, font=("Segoe UI", 8))
+        dx = (x1 - x0) / (span - 1)
+        for m in range(0, 11):          # x-axis ticks every minute
+            x = x0 + (span - 1 - m * 60) * dx
+            t.create_line(x, y1, x, y1 + 4, fill=LINE)
+            if m % 2 == 0:
+                t.create_line(x, y0, x, y1, fill="#DDDDDD")
+            t.create_text(x, y1 + 13, text="now" if m == 0 else f"-{m} min", fill=DIM, font=("Segoe UI", 8))
+
         n = len(self.trend)
         if n < 2:
             return
-        dx = (w - 40 - x0) / 599
 
         def pts(i, scale):
             out = []
             for k, row in enumerate(self.trend):
-                out += [x0 + (600 - n + k) * dx, h - 10 - row[i] * scale]
+                v = max(0.0, min(4.0 if scale == lscale else 100.0, row[i]))
+                out += [x0 + (span - n + k) * dx, y1 - v * scale]
             return out
-        lscale = (h - 30) / 4
-        sscale = (h - 30) / 100
         t.create_line(*pts(2, sscale), fill="#8A8A8A", width=1)
         t.create_line(*pts(3, sscale), fill="#B0B0B0", width=1, dash=(2, 2))
         t.create_line(*pts(1, lscale), fill=TEXT, width=1, dash=(6, 3))
         t.create_line(*pts(0, lscale), fill="#1F3F73", width=2)
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
