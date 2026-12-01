@@ -1,6 +1,6 @@
-# Cause & Effect Matrix: TK-101 Tailings Sump Pump Station
+# Cause and effect table
 
-Document TPS-CE-001 Rev B.
+What each abnormal condition makes the PLC do, and which test checks it.
 
 **Key:** **T** = trip, latched until RESET. **S** = stop or inhibit, clears automatically. **X** = action. **F** = freeze. **A#** = alarm number ([alarm rationalization](Alarm_Rationalization.md)). **L** = latched until operator RESET.
 

@@ -10,7 +10,7 @@ Tested on Windows 11 with CODESYS V3.5 SP22 and Python 3.12-3.15.
   ```
 
 ## 2. Build the PLC project
-1. In CODESYS, create a new **Standard project**: device **CODESYS Control Win V3 x64**, PLC_PRG in **Structured Text**. Alternatively, open `plc/Tailings Pump Station.project`.
+1. In CODESYS, create a new **Standard project**: device **CODESYS Control Win V3 x64**, PLC_PRG in **Structured Text**. Alternatively, open `Tailings Pump Station.project` in the repo root.
 2. **Tools → Scripting → Execute Script File** → `tools/create_codesys_objects.py`. This creates or updates every GVL and POU from `plc/*.st`, sets PLC_PRG to call `PRG_Main()`, sets MainTask to 100 ms, and builds the project. It should report 0 errors.
 3. Add the OPC UA symbols: right-click **Application → Add Object → Symbol Configuration**, tick **Support OPC UA features**, click **Build**, then tick `GVL_IO`, `GVL_HMI` and `GVL_PAR` with read/write access.
 

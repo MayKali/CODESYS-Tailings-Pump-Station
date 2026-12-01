@@ -2,5 +2,6 @@ __pycache__/
 *.project.bak
 *.~u
 *.opt
+*.precompilecache
 python/test_screenshot*.png
 # data/ is committed: FAT historian and event logs are test evidence

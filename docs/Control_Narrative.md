@@ -1,10 +1,6 @@
-# Control Narrative: TK-101 Tailings Sump Pump Station
+# How the control works
 
-| Document | TPS-CN-001 Rev B |
-|---|---|
-| Related drawings | [P&ID TPS-PID-001](PID_TK101.svg), [I/O list](IO_List.md), [Cause & effect](Cause_and_Effect.md), [Alarm rationalization](Alarm_Rationalization.md) |
-| Controller | PLC-101, CODESYS Control Win V3 (IEC 61131-3), MainTask 100 ms |
-| Status | Rev B: FAT findings F1-F3 incorporated |
+This is how the PLC logic behaves, written the way a control narrative would be on a real project. See also the [P&ID](PID_TK101.svg), [I/O list](IO_List.md), [cause and effect table](Cause_and_Effect.md) and [alarm list](Alarm_Rationalization.md). The PLC is a CODESYS Control Win V3 soft PLC running a 100 ms task.
 
 ## 1. Purpose
 TK-101 collects tailings slurry (water, sand, clay, residual bitumen) from the extraction plant. Two variable-speed slurry pumps, P-101A and P-101B, transfer it to the tailings pond. The control system must:
